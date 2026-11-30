@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Encabezado from '../components/Encabezado';
 import { pesos } from '../components/LineaCarta';
-import { mensajeDeError, obtenerCierre } from '../services/api';
+import { descargarCierre, mensajeDeError, obtenerCierre } from '../services/api';
 
 const MEDIO = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia' };
 
@@ -29,6 +29,26 @@ export default function Cierre() {
   useEffect(() => {
     cargar();
   }, [cargar]);
+
+  // HU17 — Descarga el cierre del día elegido en Excel o en PDF
+  const [descargando, setDescargando] = useState(null);
+  const descargar = async (formato) => {
+    setDescargando(formato);
+    setError(null);
+    try {
+      const { archivo, nombre } = await descargarCierre(formato, fecha || undefined);
+      const url = URL.createObjectURL(archivo);
+      const enlace = document.createElement('a');
+      enlace.href = url;
+      enlace.download = nombre;
+      enlace.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(mensajeDeError(err));
+    } finally {
+      setDescargando(null);
+    }
+  };
 
   return (
     <main className="pagina">
@@ -110,7 +130,7 @@ export default function Cierre() {
               Propinas por mesero
             </h2>
             {cierre.propinas.porMesero.length === 0 ? (
-              <p className="nota centrado">Todavía no hay cobros este día.</p>
+              <p className="nota centrado">No hay propinas registradas este día.</p>
             ) : (
               <ul className="lista-propinas">
                 {cierre.propinas.porMesero.map((p) => (
@@ -129,6 +149,25 @@ export default function Cierre() {
               </ul>
             )}
           </section>
+
+          <div className="acciones">
+            <button
+              type="button"
+              className="boton secundario"
+              onClick={() => descargar('excel')}
+              disabled={descargando !== null}
+            >
+              {descargando === 'excel' ? 'Preparando…' : 'Descargar Excel'}
+            </button>
+            <button
+              type="button"
+              className="boton secundario"
+              onClick={() => descargar('pdf')}
+              disabled={descargando !== null}
+            >
+              {descargando === 'pdf' ? 'Preparando…' : 'Descargar PDF'}
+            </button>
+          </div>
 
           {cierre.porCobrar.cantidad > 0 && (
             <p className="alerta">
