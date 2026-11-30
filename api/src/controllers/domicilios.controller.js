@@ -68,4 +68,85 @@ async function buscarCliente(req, res) {
   res.json(cliente);
 }
 
-module.exports = { cartaPublica, crearPublico, crearPorTelefono, buscarCliente };
+// ---------- HU11: seguimiento de domicilios por estado ----------
+
+// Corre una operación del modelo y responde, o devuelve el error esperado (400, 404, 409)
+async function responder(res, operacion) {
+  try {
+    res.json(await operacion());
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    throw err;
+  }
+}
+
+// Quién hizo el cambio sale de la sesión, nunca del body
+const quien = (req) => ({ id: req.usuario.id, nombre: req.usuario.nombre });
+
+// GET /api/domicilios — tablero: activos y los terminados hoy
+async function listar(_req, res) {
+  res.json(await domicilioModel.listar());
+}
+
+// PATCH /api/domicilios/:id/estado — avanza un paso (y cobra al entregar si es contra entrega)
+function avanzar(req, res) {
+  const { estado, pagos } = req.body;
+  return responder(res, () =>
+    domicilioModel.avanzar({
+      domicilioId: req.params.id,
+      estado,
+      pagos: pagos?.map((p) => ({ ...p, referencia: opcional(p.referencia) })),
+      usuario: quien(req),
+    }),
+  );
+}
+
+// PATCH /api/domicilios/:id/confirmar-pago — transferencia verificada por el cajero
+function confirmarPago(req, res) {
+  return responder(res, () =>
+    domicilioModel.confirmarPago({
+      domicilioId: req.params.id,
+      referencia: opcional(req.body.referencia),
+      usuario: quien(req),
+    }),
+  );
+}
+
+// PATCH /api/domicilios/:id/cancelar — cancelación con motivo
+function cancelar(req, res) {
+  return responder(res, () =>
+    domicilioModel.cancelar({
+      domicilioId: req.params.id,
+      motivo: req.body.motivo,
+      usuario: quien(req),
+    }),
+  );
+}
+
+// PUT /api/domicilios/clientes/:id — Ley 1581: corregir los datos de un cliente
+function corregirCliente(req, res) {
+  return responder(res, () =>
+    domicilioModel.corregirCliente({
+      clienteId: req.params.id,
+      datos: datosCliente(req.body),
+    }),
+  );
+}
+
+// DELETE /api/domicilios/clientes/:id — Ley 1581: eliminar los datos de un cliente
+function eliminarDatosCliente(req, res) {
+  return responder(res, () => domicilioModel.eliminarDatosCliente({ clienteId: req.params.id }));
+}
+
+module.exports = {
+  cartaPublica,
+  crearPublico,
+  crearPorTelefono,
+  buscarCliente,
+  listar,
+  avanzar,
+  confirmarPago,
+  cancelar,
+  corregirCliente,
+  eliminarDatosCliente,
+};
