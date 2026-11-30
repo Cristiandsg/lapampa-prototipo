@@ -57,11 +57,17 @@ router.post('/', verificarToken, permitirRoles('propietario', 'cajero'), control
 | POST | `/impresion/reimprimir` | comanda y cuenta: mesero, cajero, propietario · comprobante: cajero, propietario | HU16: `{ pedidoId, tipo }` vuelve a encolar la tirilla con el encabezado `*** REIMPRESIÓN ***`, a nombre de quien la pidió. 409 si todavía no existe (cuenta sin generar, comprobante sin pagar, pedido sin productos) |
 | GET | `/caja/por-cobrar` | Propietario, cajero | Bandeja del cajero: `[{ id, mesa, mesero, subtotal, productos, cerrado_en, minutos }]`, la más antigua primero. El mesero recibe 403 |
 | POST | `/caja/pedidos/:id/pagos` | Propietario, cajero | `{ propina: { respuesta: 'aceptada' \| 'modificada' \| 'rechazada', valor? }, pagos: [{ medio, valor, referencia? }] }` (1 a 3 pagos, un medio por pago, valores enteros en pesos). Cobra el pedido: responde 201 con el pedido `pagado`, sus `pagos`, `propina` y `comprobante`. 400 si los pagos no suman consumo + propina; 409 si no está por cobrar |
-| GET | `/caja/cierre?fecha=AAAA-MM-DD` | Propietario, cajero | Cierre de caja del día (sin fecha: hoy en Colombia): `{ fecha, pedidosPagados, consumo, propinas: { total, porMesero }, porMedio, totalRecaudado, porCobrar }` |
+| GET | `/caja/cierre?fecha=AAAA-MM-DD` | Propietario, cajero | Cierre de caja del día (sin fecha: hoy en Colombia): `{ fecha, pedidosPagados, consumo, propinas: { total, porMesero }, envios: { total, domicilios }, porMedio, totalRecaudado, porCobrar }`. `consumo + propinas + envíos = totalRecaudado` |
 | GET | `/domicilios/publico/carta` | Público | Carta que se puede pedir hoy, agrupada por categoría (`{ categorias: [{ id, nombre, productos: [{ id, nombre, descripcion, precio }] }], valorEnvio, whatsapp, transferencia: { banco, tipo, numero, titular } }`). Solo datos públicos |
 | POST | `/domicilios/publico` | Público (máx. 5 por hora por dispositivo) | `{ autorizaDatos: true, items: [{ productoId, cantidad (1-99), nota? }], cliente: { nombre, telefono, direccion, barrio?, referencia? }, metodoPago: 'contra_entrega' \| 'transferencia', observaciones? }`. Responde 201 con `{ pedidoId, domicilioId, estado, metodoPago, items, subtotal, valorEnvio, total, pago }` (`pago` = datos de la cuenta y WhatsApp, solo si es transferencia). 400 sin autorización, sin productos o con datos inválidos; 409 si un producto está agotado o salió de la carta; 429 si pasó el límite |
 | GET | `/domicilios/clientes?telefono=` | cajero, propietario | HU10: datos de un cliente ya registrado `{ id, nombre, telefono, direccion, barrio, referencia, autorizacionFecha, autorizacionMedio }`. Acepta el celular con espacios o `+57`. 404 si es un cliente nuevo; 400 si el celular no es válido |
 | POST | `/domicilios` | cajero, propietario | HU10: registra un domicilio que llegó por llamada o WhatsApp. Mismo cuerpo, validaciones y respuesta que `POST /domicilios/publico`, pero queda con `canal = 'telefono_whatsapp'`, `registrado_por` = quien está en sesión y autorización con medio `telefono_whatsapp`. Sin límite de envíos |
+| GET | `/domicilios` | cajero, propietario | HU11: tablero. Domicilios activos (de cualquier día) y los entregados o cancelados hoy: `[{ id, pedidoId, estado, canal, metodoPago, cliente, telefono, direccion, barrio, referencia, items, subtotal, valorEnvio, total, minutos, pagoConfirmadoEn, motivoCancelacion }]`, el más antiguo primero |
+| PATCH | `/domicilios/:id/estado` | cajero, propietario | HU11: `{ estado: 'en_preparacion' \| 'en_camino' \| 'entregado', pagos? }`. Avanza **un** paso, en orden. Al entregar uno contra entrega van los `pagos` (1 a 3, como en caja) y deben sumar pedido + envío. 409 si salta o devuelve un paso, si está pendiente de pago o ya terminó; 400 si faltan o sobran pagos |
+| PATCH | `/domicilios/:id/confirmar-pago` | cajero, propietario | HU11: `{ referencia? }` (máx. 60). Transferencia verificada: registra el pago por pedido + envío, pasa a `recibido`, guarda quién y cuándo confirmó y manda la comanda a cocina. 409 si es contra entrega o ya se confirmó |
+| PATCH | `/domicilios/:id/cancelar` | cajero, propietario | HU11: `{ motivo }` (3 a 150). Domicilio y pedido quedan `cancelado`. 409 si ya terminó o si ya tiene un pago registrado |
+| PUT | `/domicilios/clientes/:id` | cajero, propietario | HU11, Ley 1581: corrige `{ nombre, telefono, direccion, barrio?, referencia? }`. 409 si el celular es de otro cliente |
+| DELETE | `/domicilios/clientes/:id` | cajero, propietario | HU11, Ley 1581: elimina los datos personales (nombre, celular, dirección y la copia de la dirección en sus domicilios). El registro se conserva sin datos para no romper las ventas. 409 si tiene un domicilio en curso; 404 si no existe o ya se eliminaron |
 | * | `/reportes/...` | Propietario | Se construye en el Sprint 4 (hoy: 403 para mesero y cajero, 404 para el propietario) |
 
 ## Reglas de la carta (HU02)
@@ -126,6 +132,16 @@ router.post('/', verificarToken, permitirRoles('propietario', 'cajero'), control
 - El cajero usa la misma pantalla del formulario web en `/domicilios/nuevo` (opción "Registrar domicilio" del menú del cajero y del propietario). Lo primero que escribe es el celular: si el cliente ya existe, sus datos se cargan solos con `GET /domicilios/clientes`.
 - La casilla dice que **el cliente autorizó** el tratamiento de sus datos por llamada o WhatsApp. Sin marcarla, la API responde 400 y no guarda nada. La autorización se renueva en cada pedido (fecha y medio).
 - La misma función del modelo (`domicilio.model.js → crear`) registra los dos canales: cambia solo `canal` y `registradoPor`. Por transferencia queda en `pendiente_pago` sin comanda; la confirmación le muestra al cajero la cuenta para dictársela.
+
+### Seguimiento de domicilios (HU11)
+
+- Pantalla `/domicilios` (opción "Domicilios" del cajero y del propietario): una columna por estado, se actualiza cada 15 segundos y resalta en rojo los que llevan más de 45 minutos desde que el cliente pidió.
+- Orden: `pendiente_pago → recibido → en_preparacion → en_camino → entregado`. Solo se avanza un paso a la vez; `pendiente_pago` sale únicamente con la confirmación del pago. Cada cambio queda en `historial_cambio` (entidad `domicilio`) con la hora y quién lo hizo.
+- **Transferencia:** al confirmar se registra el pago (medio `transferencia`, pedido + envío) y el pedido queda `pagado`; la comanda sale en ese momento. Al entregarlo no se cobra otra vez.
+- **Contra entrega:** el pago se registra al marcar `entregado`, en la misma transacción, con las reglas de HU07 (la suma tiene que cuadrar exacto).
+- **Cancelar** pide motivo y no aplica si ya hay un pago registrado: la devolución la decide el propietario por fuera del sistema.
+- **Datos del cliente (Ley 1581 de 2012):** se corrigen o se eliminan desde el tablero ("Corregir o eliminar datos de un cliente"). Eliminar reemplaza nombre, celular y dirección; el pedido sigue contando en las ventas.
+- El cierre de caja muestra los **envíos** aparte: son plata recaudada que no es consumo ni propina.
 
 ## Concurrencia en las transacciones de pedidos
 

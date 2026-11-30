@@ -1,5 +1,5 @@
 const { Router } = require('express');
-const { body, query } = require('express-validator');
+const { body, param, query } = require('express-validator');
 const validar = require('../middlewares/validar');
 const { verificarToken, permitirRoles } = require('../middlewares/autenticacion');
 const limitePedidos = require('../middlewares/limitePedidos');
@@ -126,5 +126,107 @@ router.post(
   ),
   domicilios.crearPorTelefono,
 );
+
+// ---------- HU11: seguimiento de domicilios por estado ----------
+
+const VALOR_MAXIMO = 99999999; // el mismo tope de los pagos de caja (HU07)
+const idValido = (nombre, mensaje) =>
+  param(nombre).isInt({ min: 1, max: MAX_ID }).withMessage(mensaje).toInt();
+const idDomicilio = idValido('id', 'Domicilio no válido.');
+
+// Tablero del cajero: activos y los que se entregaron o cancelaron hoy
+router.get('/', ...internas, domicilios.listar);
+
+// Avanza un paso. Al entregar uno contra entrega llegan los pagos (efectivo, tarjeta o
+// transferencia), que deben sumar el pedido más el envío.
+router.patch(
+  '/:id/estado',
+  ...internas,
+  idDomicilio,
+  body('estado')
+    .isIn(['en_preparacion', 'en_camino', 'entregado'])
+    .withMessage('El estado debe ser en preparación, en camino o entregado.'),
+  body('pagos')
+    .optional({ values: 'null' })
+    .isArray({ min: 1, max: 3 })
+    .withMessage('Registra entre uno y tres pagos.')
+    .bail()
+    .custom((pagos) => new Set(pagos.map((p) => p?.medio)).size === pagos.length)
+    .withMessage('Cada medio de pago va una sola vez: suma los valores del mismo medio.'),
+  body('pagos.*.medio')
+    .isIn(['efectivo', 'tarjeta', 'transferencia'])
+    .withMessage('El medio de pago debe ser efectivo, tarjeta o transferencia.'),
+  body('pagos.*.valor')
+    .isInt({ min: 1, max: VALOR_MAXIMO })
+    .withMessage('Cada pago debe ser un valor en pesos mayor que cero, sin decimales.')
+    .toInt(),
+  body('pagos.*.referencia')
+    .optional({ values: 'null' })
+    .isString()
+    .isLength({ max: 60 })
+    .withMessage('La referencia puede tener máximo 60 caracteres.'),
+  validar,
+  domicilios.avanzar,
+);
+
+// Transferencia verificada: el domicilio pasa de 'pendiente de pago' a 'recibido'
+router.patch(
+  '/:id/confirmar-pago',
+  ...internas,
+  idDomicilio,
+  body('referencia')
+    .optional({ values: 'null' })
+    .isString()
+    .withMessage('La referencia del comprobante no es válida.')
+    .bail()
+    .trim()
+    .isLength({ max: 60 })
+    .withMessage('La referencia puede tener máximo 60 caracteres.'),
+  validar,
+  domicilios.confirmarPago,
+);
+
+router.patch(
+  '/:id/cancelar',
+  ...internas,
+  idDomicilio,
+  body('motivo')
+    .isString()
+    .withMessage('Escribe el motivo de la cancelación.')
+    .bail()
+    .trim()
+    .isLength({ min: 3, max: 150 })
+    .withMessage('Escribe el motivo de la cancelación (de 3 a 150 caracteres).'),
+  validar,
+  domicilios.cancelar,
+);
+
+// Ley 1581 de 2012: el cliente puede pedir que se corrijan o se eliminen sus datos
+const idCliente = idValido('id', 'Cliente no válido.');
+
+router.put(
+  '/clientes/:id',
+  ...internas,
+  idCliente,
+  texto('nombre', { min: 2, max: 80, mensaje: 'Escribe el nombre (de 2 a 80 caracteres).' }),
+  body('telefono')
+    .customSanitizer(soloDigitos)
+    .isString()
+    .withMessage('Escribe el número de celular.')
+    .bail()
+    .matches(TELEFONO)
+    .withMessage('Escribe un celular de 10 dígitos, por ejemplo 3001234567.'),
+  texto('direccion', {
+    min: 5,
+    max: 150,
+    mensaje: 'Escribe la dirección (de 5 a 150 caracteres).',
+  }),
+  texto('barrio', { max: 60, mensaje: 'El barrio puede tener máximo 60 caracteres.' }),
+  texto('referencia', { max: 150, mensaje: 'La referencia puede tener máximo 150 caracteres.' }),
+  validar,
+  domicilios.corregirCliente,
+);
+
+router.delete('/clientes/:id', ...internas, idCliente, validar, domicilios.eliminarDatosCliente);
 
 module.exports = router;

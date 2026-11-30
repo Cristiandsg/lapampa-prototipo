@@ -39,6 +39,14 @@ async function cierre(fecha) {
       ORDER BY total DESC, u.nombre`,
     desde,
   );
+  // HU11 — Envíos de los domicilios cobrados ese día: el cliente los paga junto con el pedido,
+  // así que entran en lo recaudado aunque no son consumo ni propina.
+  const [[envios]] = await pool.query(
+    `SELECT COUNT(*) AS domicilios, COALESCE(SUM(d.valor_envio), 0) AS total
+       FROM domicilio d JOIN pedido pe ON pe.id = d.pedido_id
+      WHERE pe.estado = 'pagado' AND pe.pagado_en ${rango}`,
+    desde,
+  );
   const [[pendientes]] = await pool.query(
     `SELECT COUNT(*) AS cantidad, COALESCE(SUM(subtotal), 0) AS total
        FROM pedido WHERE estado = 'por_cobrar'`,
@@ -63,6 +71,7 @@ async function cierre(fecha) {
     pedidosPagados: Number(ventas.pedidos),
     consumo: Number(ventas.consumo),
     propinas: { total: totalPropinas, porMesero },
+    envios: { total: Number(envios.total), domicilios: Number(envios.domicilios) },
     porMedio: medios,
     totalRecaudado: medios.reduce((s, m) => s + m.total, 0),
     porCobrar: { cantidad: Number(pendientes.cantidad), total: Number(pendientes.total) },

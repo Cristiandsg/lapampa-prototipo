@@ -247,4 +247,46 @@ export async function buscarClientePorTelefono(telefono) {
   return data;
 }
 
+// ---------- Seguimiento de domicilios (HU11) — cajero y propietario ----------
+// Tablero: [{ id, pedidoId, estado, metodoPago, cliente, telefono, direccion, barrio,
+//             items, subtotal, valorEnvio, total, minutos, motivoCancelacion }]
+export async function listarDomicilios() {
+  const { data } = await api.get('/domicilios');
+  return data;
+}
+
+// Avanza un paso: 'en_preparacion' | 'en_camino' | 'entregado'.
+// Al entregar uno contra entrega van los pagos: [{ medio, valor, referencia? }]
+export async function avanzarDomicilio(id, estado, pagos) {
+  const { data } = await api.patch(
+    `/domicilios/${id}/estado`,
+    pagos ? { estado, pagos } : { estado },
+  );
+  return data;
+}
+
+// Transferencia verificada: pasa de 'pendiente_pago' a 'recibido'
+export async function confirmarPagoDomicilio(id, referencia) {
+  const { data } = await api.patch(`/domicilios/${id}/confirmar-pago`, {
+    referencia: referencia || null,
+  });
+  return data;
+}
+
+export async function cancelarDomicilio(id, motivo) {
+  const { data } = await api.patch(`/domicilios/${id}/cancelar`, { motivo });
+  return data;
+}
+
+// Ley 1581 de 2012: corregir o eliminar los datos de un cliente que lo pida
+export async function corregirCliente(id, datos) {
+  const { data } = await api.put(`/domicilios/clientes/${id}`, datos);
+  return data;
+}
+
+export async function eliminarDatosCliente(id) {
+  const { data } = await api.delete(`/domicilios/clientes/${id}`);
+  return data;
+}
+
 export default api;

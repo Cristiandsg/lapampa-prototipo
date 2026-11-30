@@ -89,6 +89,15 @@ export default function Cierre() {
                 <dt>Propinas (son de los meseros)</dt>
                 <dd>{pesos.format(cierre.propinas.total)}</dd>
               </div>
+              {cierre.envios?.domicilios > 0 && (
+                <div>
+                  <dt>
+                    Envíos de domicilios{' '}
+                    <small>({veces(cierre.envios.domicilios, 'domicilio', 'domicilios')})</small>
+                  </dt>
+                  <dd>{pesos.format(cierre.envios.total)}</dd>
+                </div>
+              )}
               <div className="resumen-total">
                 <dt>Total recaudado</dt>
                 <dd>{pesos.format(cierre.totalRecaudado)}</dd>
