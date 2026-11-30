@@ -1,6 +1,6 @@
 # Product Backlog — La Pampa Gastrobar
 
-Fuente única del backlog (igual al documento de Scrum v4 y a Jira). 19 historias (3 técnicas + 16 de usuario), 99 puntos. Estimación en Fibonacci tomando HU08 (propina) = 3 puntos.
+Fuente única del backlog (igual al documento de Scrum v4 y a Jira). 20 historias (3 técnicas + 17 de usuario), 102 puntos. Estimación en Fibonacci tomando HU08 (propina) = 3 puntos.
 
 ## Épicas
 
@@ -20,7 +20,7 @@ Fuente única del backlog (igual al documento de Scrum v4 y a Jira). 19 historia
 | Sprint 1 — Acceso, carta, mesas y pedidos | 3 semanas | Que un mesero inicie sesión desde su celular, cree las mesas de la jornada y registre pedidos con productos de la carta digital. | HU01, HU02, HU03, HU04 | 21 |
 | Sprint 2 — Caja y control de ventas | 3 semanas | Cerrar la cuenta de una mesa, registrar el pago y la propina, y que la venta quede lista para el cierre de caja. | HU05, HU06, HU07, HU08 | 21 |
 | Sprint 3 — Domicilios e impresión | 3 semanas | Abrir el canal de domicilios del gastrobar, con pedidos desde la casa del cliente, e imprimir comandas y cuentas en las impresoras del local. | HU09, HU10, HU11, HU16 | 23 |
-| Sprint 4 — Reportes, estado de mesas y validación | 3 semanas | Entregar los reportes y la vista de mesas que el propietario necesita, y validar el prototipo completo con él en el local. | HU12, HU13, HU14, HU15 | 23 |
+| Sprint 4 — Reportes, estado de mesas y validación | 3 semanas | Entregar los reportes y la vista de mesas que el propietario necesita, y validar el prototipo completo con él en el local. | HU12, HU13, HU14, HU15, HU17 | 26 |
 
 ## Sprint 0: Preparación del proyecto
 
@@ -344,3 +344,16 @@ Aquí se cierra EP-05, que es lo que convierte los registros diarios en informac
 - [ ] [Backend] Publicar la versión v1.0 en la nube con la carta real y los usuarios del local
 - [ ] [QA] Prueba de aceptación del prototipo completo con el propietario en el local
 - [ ] [QA] Volver a cronometrar el cierre de caja con el sistema y compararlo con la línea base del Sprint 0
+
+### HU17 — Exportar el cierre de caja a Excel y PDF
+
+*Como propietario, quiero descargar el cierre de caja de un día en Excel o en PDF, para guardarlo, imprimirlo o pasárselo al contador sin copiarlo a mano.*
+
+- **Épica:** EP-05 · **Puntos:** 3 · **Prioridad:** Media · **Responsable:** Esteban
+- **Criterio de aceptación clave:** El archivo trae exactamente las mismas cifras que la pantalla del cierre (recaudado por medio, consumo, propinas, envíos y propinas por mesero), el día y quién lo generó, y dice que es un documento interno, no una factura. Un mesero no lo puede descargar.
+
+**Subtareas**
+
+- [ ] [Backend] Endpoints GET /api/caja/cierre/excel y /api/caja/cierre/pdf con el mismo filtro de fecha del cierre
+- [ ] [Frontend] Botones "Descargar Excel" y "Descargar PDF" en la pantalla del cierre de caja
+- [ ] [QA] Comparar el archivo con la pantalla del cierre en un día con ventas y en uno sin ventas; probar mesero (403) y fecha mal escrita (400)

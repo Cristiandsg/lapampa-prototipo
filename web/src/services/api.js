@@ -215,6 +215,18 @@ export async function obtenerCierre(fecha) {
   return data;
 }
 
+// HU17 — El cierre del día como archivo: formato 'excel' | 'pdf'. Responde { archivo, nombre }.
+export async function descargarCierre(formato, fecha) {
+  const respuesta = await api.get(`/caja/cierre/${formato}`, {
+    params: fecha ? { fecha } : {},
+    responseType: 'blob',
+  });
+  const nombre =
+    /filename="([^"]+)"/.exec(respuesta.headers['content-disposition'] ?? '')?.[1] ??
+    `cierre-caja.${formato === 'excel' ? 'xlsx' : 'pdf'}`;
+  return { archivo: respuesta.data, nombre };
+}
+
 // ---------- Domicilios (HU09) — formulario público, sin sesión ----------
 // { categorias: [{ id, nombre, productos: [{ id, nombre, descripcion, precio }] }],
 //   valorEnvio, whatsapp, transferencia: { banco, tipo, numero, titular } }

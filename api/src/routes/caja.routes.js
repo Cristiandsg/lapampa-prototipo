@@ -49,9 +49,7 @@ router.post(
   caja.registrarPago,
 );
 
-// HU07 — Cierre de caja del día (por defecto, hoy en Colombia)
-router.get(
-  '/cierre',
+const fechaCierre = [
   query('fecha')
     .optional()
     .isISO8601({ strict: true, strictSeparator: true })
@@ -60,7 +58,13 @@ router.get(
     .matches(/^\d{4}-\d{2}-\d{2}$/)
     .withMessage('La fecha debe tener el formato AAAA-MM-DD.'),
   validar,
-  caja.obtenerCierreCaja,
-);
+];
+
+// HU07 — Cierre de caja del día (por defecto, hoy en Colombia)
+router.get('/cierre', ...fechaCierre, caja.obtenerCierreCaja);
+
+// HU17 — El mismo cierre para descargar en Excel o en PDF
+router.get('/cierre/excel', ...fechaCierre, caja.exportarCierreExcel);
+router.get('/cierre/pdf', ...fechaCierre, caja.exportarCierrePdf);
 
 module.exports = router;
