@@ -39,6 +39,7 @@ export const OPCIONES = [
     descripcion: 'Pedidos a domicilio y su estado',
     roles: ['cajero', 'propietario'],
     sprint: 3,
+    disponible: true,
   },
   {
     ruta: '/reportes',

@@ -916,6 +916,36 @@ details summary {
   color: var(--cafe-suave);
 }
 
+/* ---------- Seguimiento de domicilios (HU11) ---------- */
+.domicilio {
+  display: grid;
+  gap: 4px;
+  padding: 14px;
+  border: 1px solid var(--linea);
+  border-left: 5px solid var(--dorado);
+  border-radius: var(--radio);
+  background: var(--papel);
+}
+.domicilio-cabeza {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.domicilio .acciones {
+  margin-top: 6px;
+}
+.domicilio.tarde {
+  border-color: var(--achiote);
+  border-left-width: 8px;
+}
+.domicilio.terminado {
+  border-left-color: var(--hoja);
+}
+.texto-tarde {
+  color: var(--achiote);
+  font-weight: 700;
+}
+
 /* ---------- Cobro y cierre de caja (HU07, HU08) ---------- */
 .cobro {
   display: grid;
