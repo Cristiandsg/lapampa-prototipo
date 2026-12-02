@@ -191,6 +191,19 @@ export async function listarPorCobrar() {
 // datos: { propina: { respuesta: 'aceptada' | 'modificada' | 'rechazada', valor? },
 //          pagos: [{ medio: 'efectivo' | 'tarjeta' | 'transferencia', valor, referencia? }] }
 // Responde el pedido pagado, con `pagos`, `propina` y `comprobante`.
+// ---------- Impresión (HU16) ----------
+// { cocina: { pendientes, conError, segundosEsperando, ultimoError, agenteConectado }, caja: {…} }
+export async function estadoImpresion() {
+  const { data } = await api.get('/impresion/estado');
+  return data;
+}
+
+// tipo: 'comanda' | 'cuenta' | 'comprobante'. La tirilla sale marcada como REIMPRESIÓN.
+export async function reimprimir(pedidoId, tipo) {
+  const { data } = await api.post('/impresion/reimprimir', { pedidoId, tipo });
+  return data;
+}
+
 export async function cobrarPedido(pedidoId, datos) {
   const { data } = await api.post(`/caja/pedidos/${pedidoId}/pagos`, datos);
   return data;
@@ -199,6 +212,92 @@ export async function cobrarPedido(pedidoId, datos) {
 // Cierre de caja de un día ('AAAA-MM-DD'; sin fecha, hoy en Colombia)
 export async function obtenerCierre(fecha) {
   const { data } = await api.get('/caja/cierre', { params: fecha ? { fecha } : {} });
+  return data;
+}
+
+// HU17 — El cierre del día como archivo: formato 'excel' | 'pdf'. Responde { archivo, nombre }.
+export async function descargarCierre(formato, fecha) {
+  const respuesta = await api.get(`/caja/cierre/${formato}`, {
+    params: fecha ? { fecha } : {},
+    responseType: 'blob',
+  });
+  const nombre =
+    /filename="([^"]+)"/.exec(respuesta.headers['content-disposition'] ?? '')?.[1] ??
+    `cierre-caja.${formato === 'excel' ? 'xlsx' : 'pdf'}`;
+  return { archivo: respuesta.data, nombre };
+}
+
+// ---------- Domicilios (HU09) — formulario público, sin sesión ----------
+// { categorias: [{ id, nombre, productos: [{ id, nombre, descripcion, precio }] }],
+//   valorEnvio, whatsapp, transferencia: { banco, tipo, numero, titular } }
+export async function cartaDomicilio() {
+  const { data } = await api.get('/domicilios/publico/carta');
+  return data;
+}
+
+// datos: { autorizaDatos: true, items: [{ productoId, cantidad, nota }],
+//          cliente: { nombre, telefono, direccion, barrio, referencia },
+//          metodoPago: 'contra_entrega' | 'transferencia', observaciones }
+// Responde { pedidoId, estado, items, subtotal, valorEnvio, total, pago } (pago solo si es
+// transferencia: a dónde consignar y el WhatsApp para el comprobante).
+export async function enviarDomicilio(datos) {
+  const { data } = await api.post('/domicilios/publico', datos);
+  return data;
+}
+
+// ---------- Domicilios por llamada o WhatsApp (HU10) — cajero y propietario ----------
+// Mismo cuerpo que enviarDomicilio; queda con canal 'telefono_whatsapp' y el cajero de la sesión
+export async function registrarDomicilio(datos) {
+  const { data } = await api.post('/domicilios', datos);
+  return data;
+}
+
+// Datos de un cliente ya registrado, o 404 si es nuevo:
+// { id, nombre, telefono, direccion, barrio, referencia, autorizacionFecha, autorizacionMedio }
+export async function buscarClientePorTelefono(telefono) {
+  const { data } = await api.get('/domicilios/clientes', { params: { telefono } });
+  return data;
+}
+
+// ---------- Seguimiento de domicilios (HU11) — cajero y propietario ----------
+// Tablero: [{ id, pedidoId, estado, metodoPago, cliente, telefono, direccion, barrio,
+//             items, subtotal, valorEnvio, total, minutos, motivoCancelacion }]
+export async function listarDomicilios() {
+  const { data } = await api.get('/domicilios');
+  return data;
+}
+
+// Avanza un paso: 'en_preparacion' | 'en_camino' | 'entregado'.
+// Al entregar uno contra entrega van los pagos: [{ medio, valor, referencia? }]
+export async function avanzarDomicilio(id, estado, pagos) {
+  const { data } = await api.patch(
+    `/domicilios/${id}/estado`,
+    pagos ? { estado, pagos } : { estado },
+  );
+  return data;
+}
+
+// Transferencia verificada: pasa de 'pendiente_pago' a 'recibido'
+export async function confirmarPagoDomicilio(id, referencia) {
+  const { data } = await api.patch(`/domicilios/${id}/confirmar-pago`, {
+    referencia: referencia || null,
+  });
+  return data;
+}
+
+export async function cancelarDomicilio(id, motivo) {
+  const { data } = await api.patch(`/domicilios/${id}/cancelar`, { motivo });
+  return data;
+}
+
+// Ley 1581 de 2012: corregir o eliminar los datos de un cliente que lo pida
+export async function corregirCliente(id, datos) {
+  const { data } = await api.put(`/domicilios/clientes/${id}`, datos);
+  return data;
+}
+
+export async function eliminarDatosCliente(id) {
+  const { data } = await api.delete(`/domicilios/clientes/${id}`);
   return data;
 }
 

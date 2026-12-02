@@ -916,6 +916,36 @@ details summary {
   color: var(--cafe-suave);
 }
 
+/* ---------- Seguimiento de domicilios (HU11) ---------- */
+.domicilio {
+  display: grid;
+  gap: 4px;
+  padding: 14px;
+  border: 1px solid var(--linea);
+  border-left: 5px solid var(--dorado);
+  border-radius: var(--radio);
+  background: var(--papel);
+}
+.domicilio-cabeza {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.domicilio .acciones {
+  margin-top: 6px;
+}
+.domicilio.tarde {
+  border-color: var(--achiote);
+  border-left-width: 8px;
+}
+.domicilio.terminado {
+  border-left-color: var(--hoja);
+}
+.texto-tarde {
+  color: var(--achiote);
+  font-weight: 700;
+}
+
 /* ---------- Cobro y cierre de caja (HU07, HU08) ---------- */
 .cobro {
   display: grid;
@@ -1032,6 +1062,46 @@ details summary {
   color: var(--cafe-suave);
 }
 
+/* ---------- Formulario público de domicilio (HU09) ---------- */
+.resumen-domicilio {
+  margin-top: 14px;
+}
+.nota-pago {
+  margin-top: 12px;
+  font-size: 0.9rem;
+  color: var(--cafe-suave);
+}
+/* Casilla de autorización de datos: toda la fila se puede tocar */
+.autorizacion {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px;
+  align-items: start;
+  padding: 12px;
+  border: 2px solid var(--linea);
+  border-radius: 12px;
+  cursor: pointer;
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+.autorizacion:has(input:checked) {
+  border-color: var(--hoja);
+  background: #e3ead7;
+}
+.autorizacion input {
+  width: 24px;
+  height: 24px;
+  margin: 2px 0 0;
+  accent-color: var(--hoja);
+}
+.politica {
+  display: grid;
+  gap: 10px;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--cafe);
+}
+
 @media (min-width: 560px) {
   .usuario {
     grid-template-columns: 1fr auto;
@@ -1054,4 +1124,15 @@ details summary {
     transition: none !important;
     animation: none !important;
   }
+}
+
+/* ---------- Impresión (HU16) ---------- */
+.reimprimir {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.avisos-impresion {
+  display: grid;
+  gap: 8px;
 }

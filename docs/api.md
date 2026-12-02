@@ -51,9 +51,24 @@ router.post('/', verificarToken, permitirRoles('propietario', 'cajero'), control
 | DELETE | `/pedidos/:id/items/:itemId` | Mesero, propietario | `{ motivo }` obligatorio. Quita la línea; si era la única, el pedido queda `cancelado` y la mesa `libre`. 404 si la línea ya no está en el pedido |
 | PATCH | `/pedidos/:id/cerrar` | Mesero, propietario, cajero | Cierra el pedido y genera la cuenta: pedido y mesa pasan a `por_cobrar` y la cuenta queda en la cola de la impresora de caja. Responde el pedido con `cuenta` (texto de la tirilla). 409 si no está abierto |
 | PATCH | `/pedidos/:id/reabrir` | Mesero, propietario, cajero | `{ motivo }` obligatorio. Devuelve un pedido `por_cobrar` a `abierto` (el cliente pidió algo más). 409 si no está por cobrar o ya tiene pagos |
+| GET | `/impresion/pendientes?impresora=` | Agente (`X-Clave-Agente`) | HU16: trabajos `pendiente` o `error` en orden de llegada (máx. 20), opcionalmente de una impresora (`cocina` o `caja`): `[{ id, tipo, impresora, pedidoId, contenido, estado, intentos, ultimoError, creadoEn }]`. 401 con clave equivocada; 503 si el servidor no tiene `CLAVE_AGENTE_IMPRESION` |
+| PATCH | `/impresion/:id` | Agente (`X-Clave-Agente`) | HU16: `{ estado: 'impreso' }` o `{ estado: 'error', error }`. Marcar impreso es idempotente; un error no saca de `impreso`. 404 si no existe |
+| GET | `/impresion/estado` | mesero, cajero, propietario | HU16: por impresora `{ pendientes, conError, segundosEsperando, ultimoError, agenteConectado }` (el agente cuenta como conectado si consultó en los últimos 30 s) |
+| POST | `/impresion/reimprimir` | comanda y cuenta: mesero, cajero, propietario · comprobante: cajero, propietario | HU16: `{ pedidoId, tipo }` vuelve a encolar la tirilla con el encabezado `*** REIMPRESIÓN ***`, a nombre de quien la pidió. 409 si todavía no existe (cuenta sin generar, comprobante sin pagar, pedido sin productos) |
 | GET | `/caja/por-cobrar` | Propietario, cajero | Bandeja del cajero: `[{ id, mesa, mesero, subtotal, productos, cerrado_en, minutos }]`, la más antigua primero. El mesero recibe 403 |
 | POST | `/caja/pedidos/:id/pagos` | Propietario, cajero | `{ propina: { respuesta: 'aceptada' \| 'modificada' \| 'rechazada', valor? }, pagos: [{ medio, valor, referencia? }] }` (1 a 3 pagos, un medio por pago, valores enteros en pesos). Cobra el pedido: responde 201 con el pedido `pagado`, sus `pagos`, `propina` y `comprobante`. 400 si los pagos no suman consumo + propina; 409 si no está por cobrar |
-| GET | `/caja/cierre?fecha=AAAA-MM-DD` | Propietario, cajero | Cierre de caja del día (sin fecha: hoy en Colombia): `{ fecha, pedidosPagados, consumo, propinas: { total, porMesero }, porMedio, totalRecaudado, porCobrar }` |
+| GET | `/caja/cierre?fecha=AAAA-MM-DD` | Propietario, cajero | Cierre de caja del día (sin fecha: hoy en Colombia): `{ fecha, pedidosPagados, consumo, propinas: { total, porMesero }, envios: { total, domicilios }, porMedio, totalRecaudado, porCobrar }`. `consumo + propinas + envíos = totalRecaudado` |
+| GET | `/caja/cierre/excel?fecha=` · `/caja/cierre/pdf?fecha=` | Propietario, cajero | HU17: el mismo cierre como archivo para descargar (`cierre-caja-AAAA-MM-DD.xlsx` o `.pdf`), con el día y quién lo generó. Documento interno, no es factura. 400 si la fecha está mal escrita |
+| GET | `/domicilios/publico/carta` | Público | Carta que se puede pedir hoy, agrupada por categoría (`{ categorias: [{ id, nombre, productos: [{ id, nombre, descripcion, precio }] }], valorEnvio, whatsapp, transferencia: { banco, tipo, numero, titular } }`). Solo datos públicos |
+| POST | `/domicilios/publico` | Público (máx. 5 por hora por dispositivo) | `{ autorizaDatos: true, items: [{ productoId, cantidad (1-99), nota? }], cliente: { nombre, telefono, direccion, barrio?, referencia? }, metodoPago: 'contra_entrega' \| 'transferencia', observaciones? }`. Responde 201 con `{ pedidoId, domicilioId, estado, metodoPago, items, subtotal, valorEnvio, total, pago }` (`pago` = datos de la cuenta y WhatsApp, solo si es transferencia). 400 sin autorización, sin productos o con datos inválidos; 409 si un producto está agotado o salió de la carta; 429 si pasó el límite |
+| GET | `/domicilios/clientes?telefono=` | cajero, propietario | HU10: datos de un cliente ya registrado `{ id, nombre, telefono, direccion, barrio, referencia, autorizacionFecha, autorizacionMedio }`. Acepta el celular con espacios o `+57`. 404 si es un cliente nuevo; 400 si el celular no es válido |
+| POST | `/domicilios` | cajero, propietario | HU10: registra un domicilio que llegó por llamada o WhatsApp. Mismo cuerpo, validaciones y respuesta que `POST /domicilios/publico`, pero queda con `canal = 'telefono_whatsapp'`, `registrado_por` = quien está en sesión y autorización con medio `telefono_whatsapp`. Sin límite de envíos |
+| GET | `/domicilios` | cajero, propietario | HU11: tablero. Domicilios activos (de cualquier día) y los entregados o cancelados hoy: `[{ id, pedidoId, estado, canal, metodoPago, cliente, telefono, direccion, barrio, referencia, items, subtotal, valorEnvio, total, minutos, pagoConfirmadoEn, motivoCancelacion }]`, el más antiguo primero |
+| PATCH | `/domicilios/:id/estado` | cajero, propietario | HU11: `{ estado: 'en_preparacion' \| 'en_camino' \| 'entregado', pagos? }`. Avanza **un** paso, en orden. Al entregar uno contra entrega van los `pagos` (1 a 3, como en caja) y deben sumar pedido + envío. 409 si salta o devuelve un paso, si está pendiente de pago o ya terminó; 400 si faltan o sobran pagos |
+| PATCH | `/domicilios/:id/confirmar-pago` | cajero, propietario | HU11: `{ referencia? }` (máx. 60). Transferencia verificada: registra el pago por pedido + envío, pasa a `recibido`, guarda quién y cuándo confirmó y manda la comanda a cocina. 409 si es contra entrega o ya se confirmó |
+| PATCH | `/domicilios/:id/cancelar` | cajero, propietario | HU11: `{ motivo }` (3 a 150). Domicilio y pedido quedan `cancelado`. 409 si ya terminó o si ya tiene un pago registrado |
+| PUT | `/domicilios/clientes/:id` | cajero, propietario | HU11, Ley 1581: corrige `{ nombre, telefono, direccion, barrio?, referencia? }`. 409 si el celular es de otro cliente |
+| DELETE | `/domicilios/clientes/:id` | cajero, propietario | HU11, Ley 1581: elimina los datos personales (nombre, celular, dirección y la copia de la dirección en sus domicilios). El registro se conserva sin datos para no romper las ventas. 409 si tiene un domicilio en curso; 404 si no existe o ya se eliminaron |
 | * | `/reportes/...` | Propietario | Se construye en el Sprint 4 (hoy: 403 para mesero y cajero, 404 para el propietario) |
 
 ## Reglas de la carta (HU02)
@@ -103,9 +118,42 @@ router.post('/', verificarToken, permitirRoles('propietario', 'cajero'), control
 - Quién cobra sale de la sesión (`req.usuario`), nunca del cuerpo de la petición.
 - El cierre usa el día de Colombia (la conexión trabaja en `-05:00`) y filtra por rango de fechas para usar los índices. Lo recaudado = consumo + propinas; las propinas son de los meseros, no venta del gastrobar.
 
+## Reglas del formulario web de domicilio (HU09)
+
+- Es público: no pide inicio de sesión. El pedido queda con `canal = 'domicilio'` (sin mesa ni mesero) y el domicilio con `canal = 'web'` y `registrado_por = NULL`. En el historial, `usuario_id = NULL` significa que lo hizo el cliente.
+- **Sin la autorización de datos no se recibe el pedido** (Ley 1581 de 2012): `autorizaDatos` tiene que ser exactamente `true`. El cliente se guarda con la fecha y el medio de la autorización (`formulario_web`). El texto de la autorización y de la política está en `web/src/components/PoliticaDatos.jsx` y en [politica-datos.md](politica-datos.md) (borrador pendiente de aprobación).
+- El cliente se reconoce por su celular: si vuelve a pedir, se actualizan sus datos y su autorización, sin duplicarlo (lo reutiliza la búsqueda por teléfono de HU10). El celular se guarda con sus 10 dígitos, sin espacios ni `+57`: `3xxxxxxxxx` o fijo `60xxxxxxxx`.
+- **Por transferencia** el domicilio queda en `pendiente_pago` y **no va a cocina**: la comanda sale cuando el cajero confirme el pago (HU11). **Contra entrega** queda en `recibido` y la comanda entra de una vez en la cola de cocina, encabezada con `*** DOMICILIO ***`.
+- Todo va en una transacción: cliente, pedido, detalle con el precio del momento, domicilio con el valor del envío del momento, historial y comanda. Si un producto se agotó, no queda nada guardado (ni el cliente).
+- El valor del envío (fijo, $7.000 por ahora), el WhatsApp del local y los datos de la cuenta salen de `api/src/config/negocio.js` y se pueden cambiar con variables de entorno (`VALOR_ENVIO`, `WHATSAPP_LOCAL`, `TRANSFERENCIA_*`) sin tocar el código.
+- **Límite por dispositivo:** máximo 5 pedidos registrados por hora desde la misma IP (`LIMITE_PEDIDOS_HORA`); el sexto recibe 429 con `Retry-After`. Los formularios con errores no gastan intentos. El conteo vive en memoria: se reinicia si Render duerme la API. Varias personas en el mismo Wi-Fi comparten la IP.
+
+### Domicilios por llamada o WhatsApp (HU10)
+
+- El cajero usa la misma pantalla del formulario web en `/domicilios/nuevo` (opción "Registrar domicilio" del menú del cajero y del propietario). Lo primero que escribe es el celular: si el cliente ya existe, sus datos se cargan solos con `GET /domicilios/clientes`.
+- La casilla dice que **el cliente autorizó** el tratamiento de sus datos por llamada o WhatsApp. Sin marcarla, la API responde 400 y no guarda nada. La autorización se renueva en cada pedido (fecha y medio).
+- La misma función del modelo (`domicilio.model.js → crear`) registra los dos canales: cambia solo `canal` y `registradoPor`. Por transferencia queda en `pendiente_pago` sin comanda; la confirmación le muestra al cajero la cuenta para dictársela.
+
+### Seguimiento de domicilios (HU11)
+
+- Pantalla `/domicilios` (opción "Domicilios" del cajero y del propietario): una columna por estado, se actualiza cada 15 segundos y resalta en rojo los que llevan más de 45 minutos desde que el cliente pidió.
+- Orden: `pendiente_pago → recibido → en_preparacion → en_camino → entregado`. Solo se avanza un paso a la vez; `pendiente_pago` sale únicamente con la confirmación del pago. Cada cambio queda en `historial_cambio` (entidad `domicilio`) con la hora y quién lo hizo.
+- **Transferencia:** al confirmar se registra el pago (medio `transferencia`, pedido + envío) y el pedido queda `pagado`; la comanda sale en ese momento. Al entregarlo no se cobra otra vez.
+- **Contra entrega:** el pago se registra al marcar `entregado`, en la misma transacción, con las reglas de HU07 (la suma tiene que cuadrar exacto).
+- **Cancelar** pide motivo y no aplica si ya hay un pago registrado: la devolución la decide el propietario por fuera del sistema.
+- **Datos del cliente (Ley 1581 de 2012):** se corrigen o se eliminan desde el tablero ("Corregir o eliminar datos de un cliente"). Eliminar reemplaza nombre, celular y dirección; el pedido sigue contando en las ventas.
+- El cierre de caja muestra los **envíos** aparte: son plata recaudada que no es consumo ni propina.
+
 ## Concurrencia en las transacciones de pedidos
 
 Las transacciones de `pedido.model.js` corren en `READ COMMITTED`: después de esperar el bloqueo de la mesa, cada lectura ve lo último confirmado. En `REPEATABLE READ` (lo normal en MySQL) una transacción que esperó seguía viendo el pedido como estaba antes de esperar (por ejemplo, contaba 0 productos y anulaba un pedido al que otro celular le acababa de agregar algo).
+
+## Impresión de comandas y cuentas (HU16)
+
+- La API no imprime: deja cada tirilla en `trabajo_impresion` (comanda y ajustes → cocina; cuenta y comprobante → caja) y el **agente de impresión** del PC de la caja (`agente-impresion/`, ver su README) la saca por la impresora en ESC/POS.
+- El agente se identifica con su propia clave (`CLAVE_AGENTE_IMPRESION` en Render, encabezado `X-Clave-Agente`), no con un usuario. El token de una persona no sirve en sus rutas.
+- Nada se pierde: si la impresora falla, el trabajo queda en `error` con el motivo y se reintenta hasta que salga. Nada se duplica: solo se marca `impreso` después de imprimir, la confirmación es idempotente y el agente recuerda lo impreso sin confirmar aunque se reinicie.
+- La pantalla del pedido y la de Caja muestran un aviso si una impresora tiene errores o si hay tirillas esperando más de 30 s, e incluyen los botones **Reimprimir** (comanda, cuenta y comprobante).
 
 ## Reglas de las cuentas
 

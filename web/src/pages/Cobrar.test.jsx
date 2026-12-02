@@ -7,11 +7,14 @@ import * as api from '../services/api';
 
 vi.mock('../services/api', async (original) => ({
   ...(await original()),
+  // HU16: el aviso de impresión no consulta ninguna API real durante las pruebas
+  estadoImpresion: vi.fn(async () => ({})),
   quienSoy: vi.fn(),
   obtenerPedido: vi.fn(),
   cobrarPedido: vi.fn(),
   listarPorCobrar: vi.fn(),
   obtenerCierre: vi.fn(),
+  descargarCierre: vi.fn(),
 }));
 
 const CAJERO = { id: 2, nombre: 'Cajero de prueba', usuario: 'cajero', rol: 'cajero' };
@@ -211,6 +214,27 @@ describe('Cierre de caja (HU07) y propinas por mesero (HU08)', () => {
     await usuario.clear(dia);
     await usuario.type(dia, '2026-10-26');
     expect(api.obtenerCierre).toHaveBeenLastCalledWith('2026-10-26');
+  });
+
+  it('muestra los envíos de domicilios cuando los hay (HU11)', async () => {
+    api.obtenerCierre.mockResolvedValue({ ...CIERRE, envios: { total: 14000, domicilios: 2 } });
+    abrir('/caja/cierre');
+    expect(await screen.findByText(/Envíos de domicilios/)).toBeInTheDocument();
+    expect(screen.getByText('$14.000')).toBeInTheDocument();
+  });
+
+  it('descarga el cierre del día en Excel y en PDF (HU17)', async () => {
+    api.obtenerCierre.mockResolvedValue(CIERRE);
+    api.descargarCierre.mockResolvedValue({ archivo: new Blob(['x']), nombre: 'cierre.xlsx' });
+    URL.createObjectURL = vi.fn(() => 'blob:cierre');
+    URL.revokeObjectURL = vi.fn();
+    const usuario = userEvent.setup();
+    abrir('/caja/cierre');
+    await usuario.click(await screen.findByRole('button', { name: 'Descargar Excel' }));
+    expect(api.descargarCierre).toHaveBeenCalledWith('excel', '2026-10-27');
+    await usuario.click(screen.getByRole('button', { name: 'Descargar PDF' }));
+    expect(api.descargarCierre).toHaveBeenLastCalledWith('pdf', '2026-10-27');
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(2);
   });
 
   it('desde la caja se llega al cierre', async () => {

@@ -7,6 +7,8 @@ import * as api from './services/api';
 
 vi.mock('./services/api', async (original) => ({
   ...(await original()),
+  // HU16: el aviso de impresión no consulta ninguna API real durante las pruebas
+  estadoImpresion: vi.fn(async () => ({})),
   obtenerSalud: vi.fn().mockResolvedValue({ estado: 'ok', baseDeDatos: 'conectada' }),
   iniciarSesion: vi.fn(),
   quienSoy: vi.fn(),
@@ -131,7 +133,7 @@ describe('Menú según el rol (HU01)', () => {
     conSesion('cajero');
     abrir('/');
     await screen.findByRole('heading', { name: 'Hola, Cajero' });
-    expect(opcionesVisibles()).toEqual(['Caja', 'Domicilios']);
+    expect(opcionesVisibles()).toEqual(['Caja', 'Registrar domicilio', 'Domicilios']);
   });
 
   it('el propietario ve todo y puede entrar a Usuarios', async () => {
@@ -142,6 +144,7 @@ describe('Menú según el rol (HU01)', () => {
       'Mesas y pedidos',
       'Carta',
       'Caja',
+      'Registrar domicilio',
       'Domicilios',
       'Reportes',
       'Usuarios',
